@@ -290,11 +290,20 @@ class MetadataService(
 
         if (books.size == 1 && providerBooks.size == 1) {
             val mediaServerBook = books.first()
+            val providerBook = providerBooks.first()
             val chapterNumber = BookNameParser.getChapters(mediaServerBook.name)
 
-            return if (chapterNumber == null)
-                mapOf(books.first() to providerBooks.first())
-            else mapOf(books.first() to null)
+            return when {
+                chapterNumber == null -> mapOf(mediaServerBook to providerBook)
+                libraryType == MediaType.COMIC -> {
+                    val bookNumber = getBookNumber(mediaServerBook.name)
+                    val matched = if (providerBook.number != null && bookNumber != null) {
+                        providerBook.number == bookNumber
+                    } else true
+                    mapOf(mediaServerBook to if (matched) providerBook else null)
+                }
+                else -> mapOf(mediaServerBook to null)
+            }
         }
 
         return books.associateWith { book ->
