@@ -22,6 +22,8 @@ import snd.komf.providers.anilist.model.AniListMedia
 import snd.komf.providers.anilist.model.AniListMediaStatus
 import snd.komf.providers.anilist.model.AniListStaffEdge
 
+private val whitespaceAroundBr = Regex("""\s*(<br\s*/?>)\s*""", RegexOption.IGNORE_CASE)
+
 class AniListMetadataMapper(
     private val metadataConfig: SeriesMetadataConfig,
     private val tagsScoreThreshold: Int,
@@ -94,7 +96,7 @@ class AniListMetadataMapper(
         val metadata = SeriesMetadata(
             status = status,
             titles = titles,
-            summary = series.description?.let { Ksoup.parse(it).wholeText() },
+            summary = series.description?.let { Ksoup.parse(it.replace(whitespaceAroundBr, "$1")).wholeText() },
             genres = series.genres ?: emptyList(),
             tags = tags,
             authors = authors ?: emptyList(),
