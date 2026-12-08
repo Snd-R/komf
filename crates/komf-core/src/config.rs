@@ -408,7 +408,7 @@ pub struct EHentaiConfig {
     pub author_roles: Vec<AuthorRole>,
     #[serde(default = "default_artist_roles")]
     pub artist_roles: Vec<AuthorRole>,
-    /// 自动匹配仅 gid 匹配：true 时 match 只做 gid 精准搜索——提取不到 gid 或
+    /// 自动匹配仅 gid 匹配：true 时 match 只做 gid / gid@token 精准搜索——提取不到 gid 或
     /// gid 搜索无结果都跳过（不回落普通标题相似度搜索）；links 匹配（linksSkipEnabled/
     /// linksMatchEnabled）不受影响。false（默认）→ gid 优先、失败回落普通搜索。
     #[serde(default)]

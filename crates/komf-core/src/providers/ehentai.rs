@@ -2,7 +2,8 @@
 //!
 //! 搜索：e-hentai.org HTML 搜索（`?f_search=`，≤3 页 + `var nexturl`），正则提取
 //! `/g/(\d+)/([a-f0-9]+)` gid/token，再调 gdata API（25 个/请求分块）取完整元数据。
-//! 匹配：`bookQualifier.name` 优先；本地标题变体 × 远程变体 any 匹配（NameSimilarityMatcher）。
+//! 匹配：`gid@token` 归档 ID / 末尾 gid 优先精准查询；否则 `bookQualifier.name` 优先，
+//! 本地标题变体 × 远程变体 any 匹配（NameSimilarityMatcher）。
 //! 元数据：标题 parseTitle（去前后缀/`|` 最右、残留括号清理）、title_jpn 非空 → Native、
 //! BCP47 语言映射、作者解析（标题驱动 `[circle (artist)]` 优先 title_jpn +
 //! gdata 标签回退 + 汉化组，clean_author_names 清理）、标签命名空间白名单/黑名单/male-only 过滤、
@@ -2064,6 +2065,24 @@ impl EHentaiMetadataProvider {
             .await
     }
 
+    /// 自动匹配命中后的统一收尾：封面、元数据映射与缓存。
+    async fn metadata_for_matched_book(
+        &self,
+        book: EHentaiBook,
+        forced_language: Option<&str>,
+    ) -> Result<ProviderSeriesMetadata, ProviderError> {
+        let cover = if self.fetch_series_covers {
+            self.client.get_thumbnail(&book).await?
+        } else {
+            None
+        };
+        let metadata = self
+            .metadata_mapper
+            .to_series_metadata(&book, cover, forced_language);
+        self.cache.put(metadata.id.clone(), book).await;
+        Ok(metadata)
+    }
+
     /// Kotlin `matchesName`：本地变体 × 远程变体 any 匹配。
     fn matches_name(&self, name: &str, name_to_match: &str) -> bool {
         let local_variants = EHentaiParser::get_search_queries(name);
@@ -2072,6 +2091,48 @@ impl EHentaiMetadataProvider {
             .iter()
             .any(|local| self.name_matcher.matches(local, &remote_variants))
     }
+}
+
+/// 从 PandaOPDS 风格的归档 basename 提取完整 eHentai ID：
+/// `gid@token` / `gid@token.zip` / `gid@token.cbz` → 内部 `gid;token`。
+/// 同时兼容完整路径（`/`、`\\` 分隔）；token 固定为 10 位十六进制，
+/// 避免把普通标题或邮箱样式文本误判为图库 ID。
+fn extract_archive_series_id(value: &str) -> Option<String> {
+    let value = value.trim().trim_end_matches(['/', '\\']);
+    let basename = value.rsplit(['/', '\\']).next().unwrap_or(value);
+    let re = regex::Regex::new(r"(?i)^(\d{5,})@([0-9a-f]{10})(?:\.(?:zip|cbz))?$").ok()?;
+    let caps = re.captures(basename)?;
+    let gid = caps.get(1)?.as_str();
+    gid.parse::<i32>().ok().filter(|gid| *gid > 0)?;
+    let token = caps.get(2)?.as_str().to_ascii_lowercase();
+    Some(format!("{gid};{token}"))
+}
+
+/// eHentai 自动匹配的 ID 候选来源。文件名/书名仍仅限 oneshot，
+/// 避免用多书系列中某一本书的图库 ID 错配整个系列。
+fn match_id_candidates(match_query: &MatchQuery) -> Vec<&str> {
+    let mut candidates = vec![match_query.series_name.as_str()];
+    if let Some(folder) = &match_query.series_folder {
+        candidates.push(folder.as_str());
+    }
+    if match_query.oneshot {
+        if let Some(book) = &match_query.book_qualifier {
+            candidates.push(book.name.as_str());
+        }
+        if let Some(file_name) = &match_query.book_file_name {
+            candidates.push(file_name.as_str());
+        }
+    }
+    candidates
+}
+
+fn is_gallery_not_found_error(error: &ProviderError) -> bool {
+    matches!(
+        error,
+        ProviderError::Message(message)
+            if message == "Gallery not found"
+                || message.starts_with("E-Hentai API Error for ")
+    )
 }
 
 /// 从标题末尾提取 eHentai gid：`[1234567]` / `(1234567)` / 末尾裸数字（≥5 位纯数字，避免卷号误判）。
@@ -2109,7 +2170,11 @@ impl MetadataProvider for EHentaiMetadataProvider {
     }
 
     async fn resolve_link_search_result(&self, query: &str) -> Option<SeriesSearchResult> {
-        let id = self.resolve_link_id(query)?;
+        // 除网页链接外，手动搜索也接受 `gid@token[.zip/.cbz]`；自动匹配仍在
+        // match_series_metadata 中处理裸 ID，避免失败时重复请求 gdata。
+        let id = self
+            .resolve_link_id(query)
+            .or_else(|| extract_archive_series_id(query))?;
         let book = self.get_book_or_throw(&ProviderSeriesId(id)).await.ok()?;
         Some(self.metadata_mapper.to_series_search_result(&book, query))
     }
@@ -2275,23 +2340,44 @@ impl MetadataProvider for EHentaiMetadataProvider {
         // 特殊化（超 Kotlin）：标题含「中国翻訳」→ 优先匹配中文结果；含「英訳」→ 优先英文结果
         let forced = EHentaiMetadataMapper::forced_language_from_search(&search_name);
 
-        // Rust 扩展：从系列标题/目录名（oneshot 额外从唯一书籍标题/文件名）提取末尾 gid
-        // （`[1234567]` / `(1234567)` / 裸数字）→ 用 `gid:xxx` 精准搜索取唯一结果直接匹配。
-        let mut gid_candidates: Vec<String> = vec![match_query.series_name.clone()];
-        if let Some(folder) = &match_query.series_folder {
-            gid_candidates.push(folder.clone());
-        }
-        if match_query.oneshot {
-            if let Some(bq) = &match_query.book_qualifier {
-                gid_candidates.push(bq.name.clone());
-            }
-            if let Some(file_name) = &match_query.book_file_name {
-                gid_candidates.push(file_name.clone());
-            }
-        }
-        if let Some(gid) = gid_candidates
+        let id_candidates = match_id_candidates(match_query);
+
+        // PandaOPDS 风格 `gid@token[.zip/.cbz]`：完整 ID 最精确，优先于旧版末尾 gid。
+        // 复用 getBookOrThrow 的 e-hentai-db 离线优先 → gdata 回退，无需 HTML 搜索。
+        if let Some(series_id) = id_candidates
             .iter()
-            .find_map(|c| extract_gid_from_title(c))
+            .find_map(|candidate| extract_archive_series_id(candidate))
+        {
+            tracing::info!("found eHentai archive id {} in match input", series_id);
+            match self
+                .get_book_or_throw(&ProviderSeriesId(series_id.clone()))
+                .await
+            {
+                Ok(book) => {
+                    return self.metadata_for_matched_book(book, forced).await.map(Some);
+                }
+                Err(error) if is_gallery_not_found_error(&error) => {
+                    if self.gid_only_match {
+                        tracing::info!(
+                            "archive id {} matched nothing, skipping (gidOnlyMatch)",
+                            series_id
+                        );
+                        return Ok(None);
+                    }
+                    tracing::info!(
+                        "archive id {} matched nothing, falling back to title matching",
+                        series_id
+                    );
+                }
+                Err(error) => return Err(error),
+            }
+        }
+
+        // 旧格式：从系列标题/目录名（oneshot 额外从唯一书籍标题/文件名）提取末尾 gid
+        // （`[1234567]` / `(1234567)` / 裸数字）→ 用 `gid:xxx` 精准搜索取唯一结果直接匹配。
+        if let Some(gid) = id_candidates
+            .iter()
+            .find_map(|candidate| extract_gid_from_title(candidate))
         {
             tracing::info!("found gid {} in match title, searching gid:{}", gid, gid);
             // e-hentai-db 离线优先：gid 精准查询（未命中 → 在线 gid 搜索）
@@ -2300,16 +2386,7 @@ impl MetadataProvider for EHentaiMetadataProvider {
                     if let Ok(gid_num) = gid.parse::<i32>() {
                         if let Some(row) = store.get_by_gid(gid_num) {
                             let book = EHentaiBook::from_archive_row(row);
-                            let cover = if self.fetch_series_covers {
-                                self.client.get_thumbnail(&book).await?
-                            } else {
-                                None
-                            };
-                            let metadata = self
-                                .metadata_mapper
-                                .to_series_metadata(&book, cover, forced);
-                            self.cache.put(metadata.id.clone(), book).await;
-                            return Ok(Some(metadata));
+                            return self.metadata_for_matched_book(book, forced).await.map(Some);
                         }
                     }
                 }
@@ -2320,16 +2397,7 @@ impl MetadataProvider for EHentaiMetadataProvider {
                 .into_iter()
                 .find(|b| b.error.is_none() && b.gid.to_string() == gid)
             {
-                let cover = if self.fetch_series_covers {
-                    self.client.get_thumbnail(&book).await?
-                } else {
-                    None
-                };
-                let metadata = self
-                    .metadata_mapper
-                    .to_series_metadata(&book, cover, forced);
-                self.cache.put(metadata.id.clone(), book).await;
-                return Ok(Some(metadata));
+                return self.metadata_for_matched_book(book, forced).await.map(Some);
             }
             if self.gid_only_match {
                 // gid 匹配无结果 → 跳过（不回落普通相似度搜索）
@@ -2436,16 +2504,7 @@ impl MetadataProvider for EHentaiMetadataProvider {
             };
         }
         let Some(book) = matched else { return Ok(None) };
-        let cover = if self.fetch_series_covers {
-            self.client.get_thumbnail(&book).await?
-        } else {
-            None
-        };
-        let metadata = self
-            .metadata_mapper
-            .to_series_metadata(&book, cover, forced);
-        self.cache.put(metadata.id.clone(), book).await;
-        Ok(Some(metadata))
+        self.metadata_for_matched_book(book, forced).await.map(Some)
     }
 }
 
@@ -2824,6 +2883,76 @@ mod tests {
         let qs = EHentaiParser::get_search_queries(" Series ");
         assert_eq!(qs.len(), 1);
         assert_eq!(qs[0], "Series");
+    }
+
+    #[test]
+    fn extract_archive_series_id_variants() {
+        for (input, expected) in [
+            ("4177551@f277732e1c", "4177551;f277732e1c"),
+            ("4177551@f277732e1c.zip", "4177551;f277732e1c"),
+            ("4177551@F277732E1C.CBZ", "4177551;f277732e1c"),
+            ("/library/4177551@f277732e1c.cbz", "4177551;f277732e1c"),
+            (r"C:\library\4177551@f277732e1c.zip", "4177551;f277732e1c"),
+            ("/library/4177551@f277732e1c/", "4177551;f277732e1c"),
+            ("  4177551@f277732e1c  ", "4177551;f277732e1c"),
+        ] {
+            assert_eq!(
+                extract_archive_series_id(input).as_deref(),
+                Some(expected),
+                "input: {input}"
+            );
+        }
+
+        for invalid in [
+            "Title 4177551@f277732e1c",
+            "4177551@f277732e1c (1)",
+            "4177551@f277732e1c.jpg",
+            "4177551@f277732e1c.cbz.part",
+            "4177551@f277732e1",
+            "4177551@f277732e1cc",
+            "4177551@f277732e1g",
+            "1234@f277732e1c",
+            "00000@f277732e1c",
+            "99999999999999999999@f277732e1c",
+        ] {
+            assert_eq!(extract_archive_series_id(invalid), None, "input: {invalid}");
+        }
+    }
+
+    #[test]
+    fn archive_id_candidates_keep_oneshot_file_guard() {
+        let file_name = "4177551@f277732e1c.cbz".to_string();
+        let normal = MatchQuery::new("Title".to_string(), None, None, None)
+            .with_book_context(false, Some(file_name.clone()));
+        assert!(match_id_candidates(&normal)
+            .iter()
+            .find_map(|candidate| extract_archive_series_id(candidate))
+            .is_none());
+
+        let oneshot = MatchQuery::new("Title".to_string(), None, None, None)
+            .with_book_context(true, Some(file_name));
+        assert_eq!(
+            match_id_candidates(&oneshot)
+                .iter()
+                .find_map(|candidate| extract_archive_series_id(candidate))
+                .as_deref(),
+            Some("4177551;f277732e1c")
+        );
+
+        // 系列目录本身就携带完整 ID 时，不依赖 oneshot 文件名通道。
+        let folder = MatchQuery::new(
+            "Title".to_string(),
+            None,
+            None,
+            Some("/library/4177551@f277732e1c".to_string()),
+        );
+        assert_eq!(
+            match_id_candidates(&folder)
+                .iter()
+                .find_map(|candidate| extract_archive_series_id(candidate))
+                .as_deref(),
+            Some("4177551;f277732e1c")
+        );
     }
 
     #[test]
