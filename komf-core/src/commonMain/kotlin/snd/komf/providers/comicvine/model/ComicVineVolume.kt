@@ -71,7 +71,7 @@ data class ComicVineConcept(
     val apiDetailUrl: String,
     @SerialName("site_detail_url")
     val siteDetailUrl: String,
-    val count: String,
+    val count: Int? = null,
 )
 
 @Serializable
