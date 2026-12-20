@@ -75,9 +75,7 @@ class ComicVineMetadataMapper(
             publisher = volume.publisher?.name?.let { Publisher(it) },
             releaseDate = ReleaseDate(volume.startYear?.toIntOrNull(), null, null),
             links = listOf(WebLink("ComicVine", volume.siteDetailUrl)),
-            characters = volume.characters.orEmpty().map { it.name },
-            locations = volume.locations.orEmpty().map { it.name },
-            // objects and story arcs are added as tags from the issues, see MetadataPostProcessor
+            // characters, teams, locations and objects of the series are collected from the issues, see MetadataUpdater
             thumbnail = cover
         )
         val providerMetadata = ProviderSeriesMetadata(
@@ -117,6 +115,7 @@ class ComicVineMetadataMapper(
             locations = issue.locationCredits.orEmpty().map { it.name }.toSet(),
             tags = issueTags(issue),
             concepts = issue.conceptCredits.orEmpty().map { it.name }.toSet(),
+            objects = issue.objectCredits.orEmpty().map { it.name }.toSet(),
             links = listOf(WebLink("ComicVine", issue.siteDetailUrl)),
             storyArcs = storyArcs.map { arc ->
                 val index = arc.issues.indexOfFirst { it.id == issue.id }
@@ -134,9 +133,8 @@ class ComicVineMetadataMapper(
         return MetadataConfigApplier.apply(providerMetadata, bookMetadataConfig)
     }
 
-    // media servers have no field for objects and story arcs, so they are added as tags
+    // media servers have no field for story arcs, so they are added as tags
     private fun issueTags(issue: ComicVineIssue): Set<String> = buildSet {
-        issue.objectCredits.orEmpty().forEach { add(it.name) }
         issue.storyArcCredits.orEmpty().forEach { add(it.name) }
     }
 
