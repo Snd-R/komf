@@ -290,11 +290,22 @@ class MetadataService(
 
         if (books.size == 1 && providerBooks.size == 1) {
             val mediaServerBook = books.first()
-            val chapterNumber = BookNameParser.getChapters(mediaServerBook.name)
+            // chapterRegexes can match release tags such as "(c2c)" (chapter 2), so chapter
+            // detection is skipped in comic libraries
+            val chapterNumber = if (libraryType == MediaType.COMIC) null
+            else BookNameParser.getChapters(mediaServerBook.name)
 
-            return if (chapterNumber == null)
-                mapOf(books.first() to providerBooks.first())
-            else mapOf(books.first() to null)
+            if (chapterNumber != null) return mapOf(books.first() to null)
+
+            // in comic libraries don't match a lone issue to a provider issue with a different number
+            if (libraryType == MediaType.COMIC) {
+                val fileNumber = getBookNumber(mediaServerBook.name)
+                val providerNumber = providerBooks.first().number
+                if (fileNumber != null && providerNumber != null && fileNumber != providerNumber)
+                    return mapOf(books.first() to null)
+            }
+
+            return mapOf(books.first() to providerBooks.first())
         }
 
         return books.associateWith { book ->
