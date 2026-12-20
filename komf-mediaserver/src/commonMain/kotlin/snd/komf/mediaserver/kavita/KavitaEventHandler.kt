@@ -198,6 +198,7 @@ class KavitaEventHandler(
         "ExternalMatchRateLimitError",
         "AnnotationUpdate",
         "ReadingSessionUpdate",
+        "ScanRescheduled",
         "ReadingSessionClose",
         "AuthKeyUpdate",
         "AuthKeyDeleted",
