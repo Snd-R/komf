@@ -310,7 +310,11 @@ class MetadataService(
         // fallback for non-numeric issues (#X, #½, #14.AU): compare the raw labels
         if (bookNumber != null || libraryType != MediaType.COMIC) return null
         val label = BookNameParser.getIssueLabel(bookName) ?: return null
-        return candidates.firstOrNull { it.numberLabel?.let { l -> BookNameParser.normalizeIssueLabel(l) } == label }
+        candidates.firstOrNull { it.numberLabel?.let { l -> BookNameParser.normalizeIssueLabel(l) } == label }?.let { return it }
+
+        // variant covers (#1A, #5B) are the same issue as #1 / #5, when there is no issue with the exact label
+        val variantOf = BookNameParser.getVariantCoverNumber(bookName) ?: return null
+        return candidates.firstOrNull { it.number != null && it.number == variantOf }
     }
 
     private fun getBookNumber(bookName: String): BookRange? {
