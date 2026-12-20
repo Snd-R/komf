@@ -12,6 +12,7 @@ import snd.komf.mediaserver.model.MediaServerSeries
 import snd.komf.mediaserver.model.MediaServerSeriesId
 import snd.komf.mediaserver.model.MediaServerThumbnailId
 import snd.komf.mediaserver.model.SeriesAndBookMetadata
+import snd.komf.model.Author
 import snd.komf.model.BookMetadata
 import snd.komf.model.Image
 import snd.komf.model.SeriesMetadata
@@ -41,11 +42,27 @@ class MetadataUpdater(
 
     suspend fun updateMetadata(series: MediaServerSeries, metadata: SeriesAndBookMetadata) {
         val processedMetadata = postProcessor.process(metadata)
-        updateSeriesMetadata(series, processedMetadata.seriesMetadata)
+        val seriesMetadata = processedMetadata.seriesMetadata.let {
+            if (mediaServerClient.seriesPeopleFromBooks) it.withBookAuthors(processedMetadata.bookMetadata) else it
+        }
+        updateSeriesMetadata(series, seriesMetadata)
         updateBookMetadata(unprocessedMetadata = metadata, processedMetadata = processedMetadata)
 
         if (updateModes.any { it in requireMetadataRefresh })
             mediaServerClient.refreshMetadata(series.libraryId, series.id)
+    }
+
+    // The authors of the books are added to the series only for the series update. The books keep the
+    // series metadata without them, so that a book without authors doesn't get the authors of all other books
+    private fun SeriesMetadata.withBookAuthors(books: Map<MediaServerBook, BookMetadata?>): SeriesMetadata {
+        if (authors.isNotEmpty()) return this
+
+        val bookAuthors = books.values.filterNotNull()
+            .flatMap { it.authors }
+            .groupingBy { it }.eachCount()
+            .entries.sortedWith(compareByDescending<Map.Entry<Author, Int>> { it.value }.thenBy { it.key.name })
+            .map { it.key }
+        return copy(authors = bookAuthors)
     }
 
     suspend fun resetLibraryMetadata(libraryId: MediaServerLibraryId, removeComicInfo: Boolean) {

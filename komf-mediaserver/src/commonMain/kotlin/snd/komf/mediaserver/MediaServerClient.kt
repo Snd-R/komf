@@ -15,6 +15,11 @@ import snd.komf.mediaserver.model.Page
 import snd.komf.model.Image
 
 interface MediaServerClient {
+    /**
+     * True if the media server doesn't fill the people of a series (writers, artists, ...) from the metadata
+     * of its books when they are updated through the API, so that they have to be written to the series as well
+     */
+    val seriesPeopleFromBooks: Boolean get() = false
     suspend fun getSeries(seriesId: MediaServerSeriesId): MediaServerSeries
     suspend fun getSeries(libraryId: MediaServerLibraryId, pageNumber: Int): Page<MediaServerSeries>
     suspend fun getSeriesThumbnail(seriesId: MediaServerSeriesId): Image?
