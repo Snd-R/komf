@@ -32,10 +32,27 @@ class MetadataPostProcessor(
 ) {
 
     fun process(metadata: SeriesAndBookMetadata): SeriesAndBookMetadata {
-        val seriesMetadata = postProcessSeries(metadata.seriesMetadata)
         val bookMetadata = postProcessBooks(metadata.bookMetadata)
+        val seriesMetadata = addBookCredits(postProcessSeries(metadata.seriesMetadata), bookMetadata)
 
         return handleKomgaOneshot(seriesMetadata, bookMetadata)
+    }
+
+    // series credits that the provider doesn't have (e.g. teams) are collected from the books,
+    // most frequent first, so that the series has them as well. Tags of the books are added to the series too
+    private fun addBookCredits(series: SeriesMetadata, books: Map<MediaServerBook, BookMetadata?>): SeriesMetadata {
+        fun fromBooks(selector: (BookMetadata) -> Collection<String>): List<String> = books.values.filterNotNull()
+            .flatMap { selector(it) }
+            .groupingBy { it }.eachCount()
+            .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .map { it.key }
+
+        return series.copy(
+            characters = series.characters.ifEmpty { fromBooks { it.characters } },
+            teams = series.teams.ifEmpty { fromBooks { it.teams } },
+            locations = series.locations.ifEmpty { fromBooks { it.locations } },
+            tags = (series.tags + fromBooks { it.tags }).distinct(),
+        )
     }
 
     private fun postProcessSeries(series: SeriesMetadata): SeriesMetadata {
