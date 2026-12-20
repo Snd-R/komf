@@ -53,7 +53,9 @@ data class SeriesBook(
     val number: BookRange?,
     val name: String?,
     val type: String?,
-    val edition: String?
+    val edition: String?,
+    // raw issue number as published by the provider, e.g. "X", "½", "14.AU"
+    val numberLabel: String? = null
 )
 
 @Serializable
