@@ -59,7 +59,11 @@ class ComicVineMetadataProvider(
     }
 
     override suspend fun getSeriesCover(seriesId: ProviderSeriesId): Image? {
-        val series = handleResult(client.getVolume(seriesId.toComicVineVolumeId()))
+        val volumeId = seriesId.toComicVineVolumeId()
+        // the url is usually already known from the search results, which saves an API call per cover
+        ComicVineCoverUrlCache.get(volumeId.value)?.let { return getCover(it) }
+
+        val series = handleResult(client.getVolume(volumeId))
         return series.image?.let { getCover(it) }
     }
 
@@ -83,6 +87,7 @@ class ComicVineMetadataProvider(
 
             if (extractedId != null) {
                 val result = handleResult(client.getVolume(ComicVineVolumeId(extractedId)))
+                ComicVineCoverUrlCache.put(result.id.value, result.image?.let { coverUrl(it) })
                 return mutableListOf(mapper.toSeriesSearchResult(result))
             }
         }
@@ -91,6 +96,7 @@ class ComicVineMetadataProvider(
             client.searchVolume(seriesName.replace("<", "").take(400))
         )
 
+        result.forEach { ComicVineCoverUrlCache.put(it.id, it.image?.let { image -> coverUrl(image) }) }
         return result.map { mapper.toSeriesSearchResult(it) }
     }
 
@@ -166,8 +172,14 @@ class ComicVineMetadataProvider(
         return startYear == result.startYear.toIntOrNull()
     }
 
+    private fun coverUrl(image: ComicVineImage): String? = image.mediumUrl ?: image.smallUrl ?: image.originalUrl
+
     private suspend fun getCover(image: ComicVineImage): Image? {
-        val url = image.mediumUrl ?: image.smallUrl ?: image.originalUrl ?: return null
+        val url = coverUrl(image) ?: return null
+        return getCover(url)
+    }
+
+    private suspend fun getCover(url: String): Image? {
         return try {
             client.getCover(url)
         } catch (e: ClientRequestException) {
