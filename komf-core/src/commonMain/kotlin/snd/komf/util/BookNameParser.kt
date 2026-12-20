@@ -19,9 +19,9 @@ object BookNameParser {
         "Issue (?<start>[0-9]+[AB]?([.x#][0-9]+)?)(?<end>-[0-9]+([.x#][0-9]+)?)?".toRegex(),
         "Volume (?<start>[0-9]+[AB]?([.x#][0-9]+)?)(?<end>-[0-9]+([.x#][0-9]+)?)?".toRegex(),
     )
-    // non-numeric issue labels such as #X, #½, #14.AU, #15AU (only accepted after a '#')
+    // non-numeric issue labels such as #X, #½, #14.AU, #15AU, #PR-10 (only accepted after a '#')
     private val issueLabelRegex =
-        "(?i)#(?<label>[0-9]+\\.?[A-Z]{1,3}|[A-Z]{1,3}|[0-9]*½)(?:\\s\\(.*\\)\\s*)*$".toRegex()
+        "(?i)#(?<label>[0-9]+\\.?[A-Z]{1,3}|[A-Z]{1,4}[-.]?[0-9]+(?:\\.[0-9]+)?|[A-Z]{1,3}|[0-9]*½)(?:\\s\\(.*\\)\\s*)*$".toRegex()
     private val extraDataRegex = "\\[(?<extra>.*?)]".toRegex()
 
     fun getVolumes(name: String): BookRange? {
@@ -48,6 +48,7 @@ object BookNameParser {
         .replace("^½".toRegex(), "0.5")
         .replace("½", ".5")
         .replace("(?<=[0-9])\\.(?=[a-z])".toRegex(), "")
+        .replace("(?<=[a-z])[-.](?=[0-9])".toRegex(), "")
         .replace(" ", "")
 
     fun getChapters(name: String) = getBookNumber(name, chapterRegexes)
