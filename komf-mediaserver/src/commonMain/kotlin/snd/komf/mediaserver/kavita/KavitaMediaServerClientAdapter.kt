@@ -46,7 +46,7 @@ import kotlin.io.path.nameWithoutExtension
 
 class KavitaMediaServerClientAdapter(private val kavitaClient: KavitaClient) : MediaServerClient {
     // Kavita only collects the people of the chapters into the series when it scans the series itself
-    override val seriesPeopleFromBooks = true
+    override val needsSeriesPeopleFromBooks = true
 
     override suspend fun getSeries(seriesId: MediaServerSeriesId): MediaServerSeries {
         val kavitaSeriesId = seriesId.toKavitaSeriesId()

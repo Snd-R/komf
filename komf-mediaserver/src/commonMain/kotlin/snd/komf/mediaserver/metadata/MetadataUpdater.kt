@@ -12,7 +12,6 @@ import snd.komf.mediaserver.model.MediaServerSeries
 import snd.komf.mediaserver.model.MediaServerSeriesId
 import snd.komf.mediaserver.model.MediaServerThumbnailId
 import snd.komf.mediaserver.model.SeriesAndBookMetadata
-import snd.komf.model.Author
 import snd.komf.model.BookMetadata
 import snd.komf.model.Image
 import snd.komf.model.SeriesMetadata
@@ -36,6 +35,8 @@ class MetadataUpdater(
     private val uploadBookCovers: Boolean,
     private val uploadSeriesCovers: Boolean,
     private val lockCovers: Boolean,
+    private val seriesPeopleFromBooks: Boolean,
+    private val updateCredits: Boolean,
 ) {
     private val requireMetadataRefresh = setOf(UpdateMode.COMIC_INFO)
     private val natSortComparator: Comparator<String> = caseInsensitiveNatSortComparator()
@@ -43,26 +44,42 @@ class MetadataUpdater(
     suspend fun updateMetadata(series: MediaServerSeries, metadata: SeriesAndBookMetadata) {
         val processedMetadata = postProcessor.process(metadata)
         val seriesMetadata = processedMetadata.seriesMetadata.let {
-            if (mediaServerClient.seriesPeopleFromBooks) it.withBookAuthors(processedMetadata.bookMetadata) else it
+            if (seriesPeopleFromBooks && mediaServerClient.needsSeriesPeopleFromBooks) it.withBookMetadata(processedMetadata.bookMetadata) else it
         }
         updateSeriesMetadata(series, seriesMetadata)
-        updateBookMetadata(unprocessedMetadata = metadata, processedMetadata = processedMetadata)
+        // the series gets the credits of the books through seriesPeopleFromBooks, the books only with updateCredits
+        val booksMetadata = if (updateCredits) processedMetadata else processedMetadata.withoutBookCredits()
+        updateBookMetadata(unprocessedMetadata = metadata, processedMetadata = booksMetadata)
 
         if (updateModes.any { it in requireMetadataRefresh })
             mediaServerClient.refreshMetadata(series.libraryId, series.id)
     }
 
-    // The authors of the books are added to the series only for the series update. The books keep the
-    // series metadata without them, so that a book without authors doesn't get the authors of all other books
-    private fun SeriesMetadata.withBookAuthors(books: Map<MediaServerBook, BookMetadata?>): SeriesMetadata {
-        if (authors.isNotEmpty()) return this
+    // the characters, teams, locations and objects of the books can be switched off with the updateCredits setting
+    private fun SeriesAndBookMetadata.withoutBookCredits() = copy(
+        bookMetadata = bookMetadata.mapValues { (_, book) ->
+            book?.copy(characters = emptySet(), teams = emptySet(), locations = emptySet(), objects = emptySet())
+        },
+    )
 
-        val bookAuthors = books.values.filterNotNull()
-            .flatMap { it.authors }
-            .groupingBy { it }.eachCount()
-            .entries.sortedWith(compareByDescending<Map.Entry<Author, Int>> { it.value }.thenBy { it.key.name })
+    // The metadata of the books is added to the series only for the series update: the people, characters,
+    // teams and locations that the provider doesn't have for the series (most frequent first) and the tags of the
+    // books. The books keep the series metadata without it, so that a book without authors doesn't get the
+    // authors of all other books
+    private fun SeriesMetadata.withBookMetadata(books: Map<MediaServerBook, BookMetadata?>): SeriesMetadata {
+        val bookMetadata = books.values.filterNotNull()
+
+        fun <T> List<T>.mostFrequentFirst(name: (T) -> String): List<T> = groupingBy { it }.eachCount()
+            .entries.sortedWith(compareByDescending<Map.Entry<T, Int>> { it.value }.thenBy { name(it.key) })
             .map { it.key }
-        return copy(authors = bookAuthors)
+
+        return copy(
+            authors = authors.ifEmpty { bookMetadata.flatMap { it.authors }.mostFrequentFirst { it.name } },
+            characters = characters.ifEmpty { bookMetadata.flatMap { it.characters }.mostFrequentFirst { it } },
+            teams = teams.ifEmpty { bookMetadata.flatMap { it.teams }.mostFrequentFirst { it } },
+            locations = locations.ifEmpty { bookMetadata.flatMap { it.locations }.mostFrequentFirst { it } },
+            tags = (tags + bookMetadata.flatMap { it.tags + it.objects }.mostFrequentFirst { it }).distinct(),
+        )
     }
 
     suspend fun resetLibraryMetadata(libraryId: MediaServerLibraryId, removeComicInfo: Boolean) {

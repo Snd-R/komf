@@ -52,6 +52,8 @@ data class MetadataProcessingConfigUpdateRequest(
     val seriesCovers: PatchValue<Boolean> = PatchValue.Unset,
     val overrideExistingCovers: PatchValue<Boolean> = PatchValue.Unset,
     val lockCovers: PatchValue<Boolean> = PatchValue.Unset,
+    val seriesPeopleFromBooks: PatchValue<Boolean> = PatchValue.Unset,
+    val updateCredits: PatchValue<Boolean> = PatchValue.Unset,
     val updateModes: PatchValue<Collection<KomfUpdateMode>> = PatchValue.Unset,
     val overrideComicInfo: PatchValue<Boolean> = PatchValue.Unset,
 
