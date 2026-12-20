@@ -282,10 +282,7 @@ class MetadataService(
 
         if (edition != null) {
             val editionName = edition.replace("(?i)\\s?[EÉ]dition\\s?".toRegex(), "").lowercase()
-            return books.associateWith { book ->
-                val bookNumber = getBookNumber(book.name)
-                editionBooks[editionName]?.firstOrNull { it.number != null && bookNumber == it.number }
-            }
+            return books.associateWith { book -> findProviderBook(editionBooks[editionName], book.name) }
         }
 
         if (books.size == 1 && providerBooks.size == 1) {
@@ -301,11 +298,19 @@ class MetadataService(
             val bookExtraData = BookNameParser.getExtraData(book.name).map { it.lowercase() }
             editionBooks.keys.firstOrNull { bookExtraData.contains(it) }
         }.map { (book, edition) ->
-            val bookNumber = getBookNumber(book.name)
-            val providerBook = editionBooks[edition]
-                ?.firstOrNull { it.number != null && it.number == bookNumber }
-            book to providerBook
+            book to findProviderBook(editionBooks[edition], book.name)
         }.toMap()
+    }
+
+    private fun findProviderBook(candidates: List<SeriesBook>?, bookName: String): SeriesBook? {
+        if (candidates == null) return null
+        val bookNumber = getBookNumber(bookName)
+        candidates.firstOrNull { it.number != null && it.number == bookNumber }?.let { return it }
+
+        // fallback for non-numeric issues (#X, #½, #14.AU): compare the raw labels
+        if (bookNumber != null || libraryType != MediaType.COMIC) return null
+        val label = BookNameParser.getIssueLabel(bookName) ?: return null
+        return candidates.firstOrNull { it.numberLabel?.let { l -> BookNameParser.normalizeIssueLabel(l) } == label }
     }
 
     private fun getBookNumber(bookName: String): BookRange? {
