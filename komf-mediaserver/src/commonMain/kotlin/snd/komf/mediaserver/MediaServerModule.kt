@@ -192,9 +192,9 @@ class MediaServerModule(
         kavitaMetadataServiceProvider = createMetadataServiceProvider(
             config = kavitaConfig.metadataUpdate,
             mediaServerClient = kavitaMediaServerClient,
-            seriesThumbnailsRepository = komgaSerThumbnailsRepository,
-            bookThumbnailsRepository = komgaBookThumbnailRepository,
-            seriesMatchRepository = komgaSeriesMatchRepository,
+            seriesThumbnailsRepository = kavitaSerThumbnailsRepository,
+            bookThumbnailsRepository = kavitaBookThumbnailRepository,
+            seriesMatchRepository = kavitaSeriesMatchRepository,
         )
         kavitaMetadataEventHandler = MetadataEventHandler(
             metadataServiceProvider = kavitaMetadataServiceProvider,
