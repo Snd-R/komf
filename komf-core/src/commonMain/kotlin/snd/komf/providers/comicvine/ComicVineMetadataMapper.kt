@@ -159,8 +159,10 @@ class ComicVineMetadataMapper(
     }
 
     private fun parseDescription(description: String): String {
+        // childNodes() instead of children(): children() only returns elements and drops the text that is not
+        // wrapped in a tag, e.g. "<b>Features Include:</b> Story one<br>Story two"
         return Ksoup.parse(description)
-            .child(0).child(1).children()
+            .child(0).child(1).childNodes()
             .joinToString("") { parseDescription(it) }
             .trim()
     }
