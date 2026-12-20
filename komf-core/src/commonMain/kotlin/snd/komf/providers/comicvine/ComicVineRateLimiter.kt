@@ -1,10 +1,10 @@
 package snd.komf.providers.comicvine
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import io.ktor.client.plugins.ClientRequestException
 import snd.komf.ktor.SlidingWindowRateLimiter
-import snd.komf.ktor.intervalLimiter
-import snd.komf.ktor.rateLimiter
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -28,13 +28,15 @@ class ComicVineRateLimiter(
         minSpacing = 1.seconds,
         timeSource = timeSource,
     )
-    private val coverLimiter = CoverLimiter()
+    // Cover images come from the static image host, not the API: they don't use the API key and are not
+    // counted by the API limits, so only cap how many are downloaded at once.
+    private val coverPermits = Semaphore(4)
 
     suspend fun <T> search(request: suspend () -> T): T = withLimit("search", searchLimiter, request)
     suspend fun <T> volume(request: suspend () -> T): T = withLimit("volume", volumeLimiter, request)
     suspend fun <T> issue(request: suspend () -> T): T = withLimit("issue", issueLimiter, request)
     suspend fun <T> storyArc(request: suspend () -> T): T = withLimit("story_arc", storyArcLimiter, request)
-    suspend fun coverAcquire() = coverLimiter.acquire()
+    suspend fun <T> cover(request: suspend () -> T): T = coverPermits.withPermit { request() }
 
     private suspend fun <T> withLimit(
         resource: String,
@@ -64,15 +66,4 @@ class ComicVineRateLimiter(
         burst = 10,
         timeSource = timeSource,
     )
-
-    private class CoverLimiter {
-        private val burstingLimiter = intervalLimiter(50, 60.minutes)
-        private val regularLimiter = rateLimiter(144, 60.minutes)
-
-        suspend fun acquire() {
-            if (!burstingLimiter.tryAcquire()) {
-                regularLimiter.acquire()
-            }
-        }
-    }
 }

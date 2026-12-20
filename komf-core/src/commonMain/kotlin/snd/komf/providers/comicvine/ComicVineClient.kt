@@ -64,9 +64,10 @@ class ComicVineClient(
     }
 
     suspend fun getCover(url: String): Image {
-        rateLimiter.coverAcquire()
-        val bytes: ByteArray = ktor.get(url).body()
-        return Image(bytes)
+        return rateLimiter.cover {
+            val bytes: ByteArray = ktor.get(url).body()
+            Image(bytes)
+        }
     }
 
     private enum class ComicVineTypeId(val id: Int) {
