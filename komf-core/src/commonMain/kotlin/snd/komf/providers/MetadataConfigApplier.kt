@@ -31,7 +31,11 @@ object MetadataConfigApplier {
                     releaseDate = getIfEnabled(metadata.releaseDate, config.releaseDate),
                     thumbnail = getIfEnabled(metadata.thumbnail, config.thumbnail),
                     links = getIfEnabled(metadata.links, config.links) ?: emptyList(),
-                    score = getIfEnabled(metadata.score, config.score)
+                    score = getIfEnabled(metadata.score, config.score),
+                    // characters, teams and locations follow the tags setting
+                    characters = getIfEnabled(metadata.characters, config.tags) ?: emptyList(),
+                    teams = getIfEnabled(metadata.teams, config.tags) ?: emptyList(),
+                    locations = getIfEnabled(metadata.locations, config.tags) ?: emptyList(),
                 )
             )
         }
@@ -56,6 +60,10 @@ object MetadataConfigApplier {
                     startChapter = metadata.startChapter,
                     endChapter = metadata.endChapter,
                     storyArcs = metadata.storyArcs,
+                    concepts = getIfEnabled(metadata.concepts, config.tags) ?: emptySet(),
+                    characters = getIfEnabled(metadata.characters, config.tags) ?: emptySet(),
+                    teams = getIfEnabled(metadata.teams, config.tags) ?: emptySet(),
+                    locations = getIfEnabled(metadata.locations, config.tags) ?: emptySet(),
                 )
             )
         }

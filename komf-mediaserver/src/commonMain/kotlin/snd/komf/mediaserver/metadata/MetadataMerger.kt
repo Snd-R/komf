@@ -29,6 +29,9 @@ class MetadataMerger(
             links = (originalSeriesMetadata.links + newSeriesMetadata.links).distinctBy { it.label },
             score = originalSeriesMetadata.score ?: newSeriesMetadata.score,
             thumbnail = originalSeriesMetadata.thumbnail ?: newSeriesMetadata.thumbnail,
+            characters = mergeTags(originalSeriesMetadata.characters, newSeriesMetadata.characters),
+            teams = mergeTags(originalSeriesMetadata.teams, newSeriesMetadata.teams),
+            locations = mergeTags(originalSeriesMetadata.locations, newSeriesMetadata.locations),
         )
     }
 
@@ -55,6 +58,10 @@ class MetadataMerger(
                 startChapter = old.startChapter ?: new.startChapter,
                 endChapter = old.endChapter ?: new.endChapter,
                 thumbnail = old.thumbnail ?: new.thumbnail,
+                concepts = old.concepts.ifEmpty { new.concepts },
+                characters = old.characters.ifEmpty { new.characters },
+                teams = old.teams.ifEmpty { new.teams },
+                locations = old.locations.ifEmpty { new.locations },
             )
         }
     }
