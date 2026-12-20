@@ -165,8 +165,15 @@ class KavitaMediaServerClientAdapter(private val kavitaClient: KavitaClient) : M
         selected: Boolean,
         lock: Boolean
     ): MediaServerBookThumbnail? {
-        val chapter = kavitaClient.getChapter(bookId.toKavitaChapterId())
-        kavitaClient.uploadVolumeCover(chapter.volumeId, thumbnail, lock)
+        val chapterId = bookId.toKavitaChapterId()
+        val chapter = kavitaClient.getChapter(chapterId)
+
+        // a comic issue is a chapter and many issues share one volume, so the cover has to go to the chapter
+        kavitaClient.uploadChapterCover(chapterId, thumbnail, lock)
+
+        // a volume with a single chapter (manga volume) shows that chapter's cover, keep updating it as before
+        val volume = kavitaClient.getVolume(chapter.volumeId)
+        if (volume.chapters.size == 1) kavitaClient.uploadVolumeCover(chapter.volumeId, thumbnail, lock)
         return null
     }
 
