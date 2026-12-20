@@ -27,4 +27,7 @@ data class MediaServerBookMetadataUpdate(
     val tagsLock: Boolean? = null,
     val isbnLock: Boolean? = null,
     val linksLock: Boolean? = null,
+
+    // lock the fields that are updated (when the media server supports it)
+    val lockFields: Boolean = false,
 )

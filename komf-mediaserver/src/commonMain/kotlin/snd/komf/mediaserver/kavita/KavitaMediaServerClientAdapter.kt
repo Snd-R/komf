@@ -47,6 +47,7 @@ import kotlin.io.path.nameWithoutExtension
 class KavitaMediaServerClientAdapter(private val kavitaClient: KavitaClient) : MediaServerClient {
     // Kavita only collects the people of the chapters into the series when it scans the series itself
     override val needsSeriesPeopleFromBooks = true
+    override val supportsFieldLocks = true
 
     override suspend fun getSeries(seriesId: MediaServerSeriesId): MediaServerSeries {
         val kavitaSeriesId = seriesId.toKavitaSeriesId()
@@ -116,15 +117,22 @@ class KavitaMediaServerClientAdapter(private val kavitaClient: KavitaClient) : M
         val localizedName = metadata.alternativeTitles?.find { it.language != null }
         if (metadata.titleSort != null || localizedName != null) {
             val series = kavitaClient.getSeries(seriesId.toKavitaSeriesId())
+            if (metadata.lockFields && (series.sortNameLocked || series.localizedNameLocked)) {
+                kavitaClient.updateSeries(series.toKavitaTitleUnlockRequest())
+            }
             kavitaClient.updateSeries(
                 series.toKavitaTitleUpdate(
                     metadata.titleSort?.name,
-                    localizedName?.name
+                    localizedName?.name,
+                    metadata.lockFields
                 )
             )
         }
 
         val oldMetadata = kavitaClient.getSeriesMetadata(seriesId.toKavitaSeriesId())
+        if (metadata.lockFields && oldMetadata.hasUpdateLocks()) {
+            kavitaClient.updateSeriesMetadata(KavitaSeriesMetadataUpdateRequest(oldMetadata.withUpdateLocksRemoved()))
+        }
         kavitaClient.updateSeriesMetadata(metadata.toKavitaSeriesMetadataUpdate(oldMetadata))
     }
 
@@ -135,6 +143,10 @@ class KavitaMediaServerClientAdapter(private val kavitaClient: KavitaClient) : M
 
     override suspend fun updateBookMetadata(bookId: MediaServerBookId, metadata: MediaServerBookMetadataUpdate) {
         val currentChapter = kavitaClient.getChapter(bookId.toKavitaChapterId())
+        if (metadata.lockFields && currentChapter.hasUpdateLocks()) {
+            val unlockRequest = MediaServerBookMetadataUpdate().toKavitaChapterMetadataUpdate(currentChapter)
+            kavitaClient.updateChapterMetadata(unlockRequest.withUpdateLocksRemoved())
+        }
         val request = metadata.toKavitaChapterMetadataUpdate(currentChapter)
         kavitaClient.updateChapterMetadata(request)
     }
@@ -167,8 +179,15 @@ class KavitaMediaServerClientAdapter(private val kavitaClient: KavitaClient) : M
         selected: Boolean,
         lock: Boolean
     ): MediaServerBookThumbnail? {
-        val chapter = kavitaClient.getChapter(bookId.toKavitaChapterId())
-        kavitaClient.uploadVolumeCover(chapter.volumeId, thumbnail, lock)
+        val chapterId = bookId.toKavitaChapterId()
+        val chapter = kavitaClient.getChapter(chapterId)
+
+        // a comic issue is a chapter and many issues share one volume, so the cover has to go to the chapter
+        kavitaClient.uploadChapterCover(chapterId, thumbnail, lock)
+
+        // a volume with a single chapter (manga volume) shows that chapter's cover, keep updating it as before
+        val volume = kavitaClient.getVolume(chapter.volumeId)
+        if (volume.chapters.size == 1) kavitaClient.uploadVolumeCover(chapter.volumeId, thumbnail, lock)
         return null
     }
 
@@ -348,6 +367,9 @@ private fun MediaServerSeriesMetadataUpdate.toKavitaSeriesMetadataUpdate(current
                 ?: KavitaAgeRating.ADULTS_ONLY
         }
 
+    fun hasRole(role: AuthorRole) = authors?.get(role.name.lowercase())?.isNotEmpty() == true
+    fun lock(updated: Boolean, current: Boolean) = if (lockFields) updated || current else current
+
     val metadata = KavitaSeriesMetadata(
         publicationStatus = status ?: currentMetadata.publicationStatus,
         summary = summary ?: currentMetadata.summary,
@@ -400,26 +422,26 @@ private fun MediaServerSeriesMetadataUpdate.toKavitaSeriesMetadataUpdate(current
             ?.ifEmpty { currentMetadata.locations } ?: currentMetadata.locations,
         maxCount = currentMetadata.maxCount,
         totalCount = currentMetadata.totalCount,
-        languageLocked = currentMetadata.languageLocked,
-        summaryLocked = currentMetadata.summaryLocked,
-        ageRatingLocked = currentMetadata.ageRatingLocked,
-        publicationStatusLocked = currentMetadata.publicationStatusLocked,
-        genresLocked = currentMetadata.genresLocked,
-        tagsLocked = currentMetadata.tagsLocked,
-        writerLocked = currentMetadata.writerLocked,
-        characterLocked = currentMetadata.characterLocked,
-        coloristLocked = currentMetadata.coloristLocked,
-        editorLocked = currentMetadata.editorLocked,
-        inkerLocked = currentMetadata.inkerLocked,
+        languageLocked = lock(language != null, currentMetadata.languageLocked),
+        summaryLocked = lock(summary != null, currentMetadata.summaryLocked),
+        ageRatingLocked = lock(ageRating != null, currentMetadata.ageRatingLocked),
+        publicationStatusLocked = lock(status != null, currentMetadata.publicationStatusLocked),
+        genresLocked = lock(genres != null, currentMetadata.genresLocked),
+        tagsLocked = lock(tags != null, currentMetadata.tagsLocked),
+        writerLocked = lock(hasRole(AuthorRole.WRITER), currentMetadata.writerLocked),
+        characterLocked = lock(!characters.isNullOrEmpty(), currentMetadata.characterLocked),
+        coloristLocked = lock(hasRole(AuthorRole.COLORIST), currentMetadata.coloristLocked),
+        editorLocked = lock(hasRole(AuthorRole.EDITOR), currentMetadata.editorLocked),
+        inkerLocked = lock(hasRole(AuthorRole.INKER), currentMetadata.inkerLocked),
         imprintLocked = currentMetadata.imprintLocked,
-        lettererLocked = currentMetadata.lettererLocked,
-        pencillerLocked = currentMetadata.pencillerLocked,
-        publisherLocked = currentMetadata.publisherLocked,
-        translatorLocked = currentMetadata.translatorLocked,
-        teamLocked = currentMetadata.teamLocked,
-        locationLocked = currentMetadata.locationLocked,
-        coverArtistLocked = currentMetadata.coverArtistLocked,
-        releaseYearLocked = currentMetadata.releaseYearLocked
+        lettererLocked = lock(hasRole(AuthorRole.LETTERER), currentMetadata.lettererLocked),
+        pencillerLocked = lock(hasRole(AuthorRole.PENCILLER), currentMetadata.pencillerLocked),
+        publisherLocked = lock(publisher != null || alternativePublishers != null, currentMetadata.publisherLocked),
+        translatorLocked = lock(hasRole(AuthorRole.TRANSLATOR), currentMetadata.translatorLocked),
+        teamLocked = lock(!teams.isNullOrEmpty(), currentMetadata.teamLocked),
+        locationLocked = lock(!locations.isNullOrEmpty(), currentMetadata.locationLocked),
+        coverArtistLocked = lock(hasRole(AuthorRole.COVER), currentMetadata.coverArtistLocked),
+        releaseYearLocked = lock(releaseYear != null, currentMetadata.releaseYearLocked)
     )
     return KavitaSeriesMetadataUpdateRequest(metadata)
 }
@@ -482,13 +504,24 @@ private fun kavitaSeriesResetRequest(seriesId: KavitaSeriesId): KavitaSeriesMeta
     return KavitaSeriesMetadataUpdateRequest(metadata)
 }
 
-private fun KavitaSeries.toKavitaTitleUpdate(newSortName: String?, newLocalizedName: String?) =
+private fun KavitaSeries.toKavitaTitleUpdate(newSortName: String?, newLocalizedName: String?, lockFields: Boolean) =
     KavitaSeriesUpdateRequest(
         id = id,
         sortName = newSortName?.trim() ?: sortName,
         localizedName = newLocalizedName?.trim() ?: localizedName,
-        sortNameLocked = sortNameLocked,
-        localizedNameLocked = localizedNameLocked,
+        sortNameLocked = if (lockFields) newSortName != null || sortNameLocked else sortNameLocked,
+        localizedNameLocked = if (lockFields) newLocalizedName != null || localizedNameLocked else localizedNameLocked,
+
+        coverImageLocked = coverImageLocked
+    )
+
+private fun KavitaSeries.toKavitaTitleUnlockRequest() =
+    KavitaSeriesUpdateRequest(
+        id = id,
+        sortName = sortName,
+        localizedName = localizedName,
+        sortNameLocked = false,
+        localizedNameLocked = false,
 
         coverImageLocked = coverImageLocked
     )
@@ -505,6 +538,9 @@ private fun KavitaSeries.toKavitaCoverResetRequest() = KavitaSeriesUpdateRequest
 
 private fun MediaServerBookMetadataUpdate.toKavitaChapterMetadataUpdate(currentChapter: KavitaChapter): KavitaChapterMetadataUpdateRequest {
     val authors = authors?.groupBy { it.role.lowercase() }
+    fun hasRole(role: AuthorRole) = authors?.get(role.name.lowercase())?.isNotEmpty() == true
+    fun lock(updated: Boolean, current: Boolean) = if (lockFields) updated || current else current
+
     return KavitaChapterMetadataUpdateRequest(
         id = currentChapter.id,
         summary = summary ?: currentChapter.summary,
@@ -560,26 +596,53 @@ private fun MediaServerBookMetadataUpdate.toKavitaChapterMetadataUpdate(currentC
             ?.ifEmpty { currentChapter.locations } ?: currentChapter.locations,
         ageRatingLocked = currentChapter.ageRatingLocked,
         genresLocked = currentChapter.genresLocked,
-        tagsLocked = currentChapter.tagsLocked,
-        writerLocked = currentChapter.writerLocked,
-        characterLocked = currentChapter.characterLocked,
-        coloristLocked = currentChapter.coloristLocked,
-        editorLocked = currentChapter.editorLocked,
-        inkerLocked = currentChapter.inkerLocked,
+        tagsLocked = lock(tags != null, currentChapter.tagsLocked),
+        writerLocked = lock(hasRole(AuthorRole.WRITER), currentChapter.writerLocked),
+        characterLocked = lock(!characters.isNullOrEmpty(), currentChapter.characterLocked),
+        coloristLocked = lock(hasRole(AuthorRole.COLORIST), currentChapter.coloristLocked),
+        editorLocked = lock(hasRole(AuthorRole.EDITOR), currentChapter.editorLocked),
+        inkerLocked = lock(hasRole(AuthorRole.INKER), currentChapter.inkerLocked),
         imprintLocked = currentChapter.imprintLocked,
-        lettererLocked = currentChapter.lettererLocked,
-        pencillerLocked = currentChapter.pencillerLocked,
-        publisherLocked = currentChapter.publisherLocked,
-        translatorLocked = currentChapter.translatorLocked,
-        teamLocked = currentChapter.teamLocked,
-        locationLocked = currentChapter.locationLocked,
-        coverArtistLocked = currentChapter.coverArtistLocked,
+        lettererLocked = lock(hasRole(AuthorRole.LETTERER), currentChapter.lettererLocked),
+        pencillerLocked = lock(hasRole(AuthorRole.PENCILLER), currentChapter.pencillerLocked),
+        publisherLocked = lock(!publishers.isNullOrEmpty(), currentChapter.publisherLocked),
+        translatorLocked = lock(hasRole(AuthorRole.TRANSLATOR), currentChapter.translatorLocked),
+        teamLocked = lock(!teams.isNullOrEmpty(), currentChapter.teamLocked),
+        locationLocked = lock(!locations.isNullOrEmpty(), currentChapter.locationLocked),
+        coverArtistLocked = lock(hasRole(AuthorRole.COVER), currentChapter.coverArtistLocked),
         languageLocked = currentChapter.languageLocked,
-        summaryLocked = currentChapter.summaryLocked,
-        // TODO
-        titleNameLocked = false,
-        isbnLocked = false,
-        releaseDateLocked = false,
-        sortOrderLocked = false
+        summaryLocked = lock(summary != null, currentChapter.summaryLocked),
+        // Kavita doesn't return these locks, they are only set when the field is updated
+        titleNameLocked = lockFields && title != null,
+        isbnLocked = lockFields && isbn != null,
+        releaseDateLocked = lockFields && releaseDate != null,
+        sortOrderLocked = lockFields && numberSort != null
     )
 }
+
+private fun KavitaChapter.hasUpdateLocks() = listOf(
+    tagsLocked, summaryLocked, writerLocked, coverArtistLocked, pencillerLocked, inkerLocked, coloristLocked,
+    lettererLocked, editorLocked, translatorLocked, publisherLocked, characterLocked, teamLocked, locationLocked
+).any { it }
+
+private fun KavitaChapterMetadataUpdateRequest.withUpdateLocksRemoved() = copy(
+    tagsLocked = false, summaryLocked = false, writerLocked = false, coverArtistLocked = false,
+    pencillerLocked = false, inkerLocked = false, coloristLocked = false, lettererLocked = false,
+    editorLocked = false, translatorLocked = false, publisherLocked = false, characterLocked = false,
+    teamLocked = false, locationLocked = false,
+    titleNameLocked = false, isbnLocked = false, releaseDateLocked = false, sortOrderLocked = false,
+)
+
+private fun KavitaSeriesMetadata.hasUpdateLocks() = listOf(
+    languageLocked, summaryLocked, ageRatingLocked, publicationStatusLocked, genresLocked, tagsLocked, writerLocked,
+    characterLocked, coloristLocked, editorLocked, inkerLocked, lettererLocked, pencillerLocked, publisherLocked,
+    translatorLocked, teamLocked, locationLocked, coverArtistLocked, releaseYearLocked
+).any { it }
+
+private fun KavitaSeriesMetadata.withUpdateLocksRemoved() = copy(
+    languageLocked = false, summaryLocked = false, ageRatingLocked = false, publicationStatusLocked = false,
+    genresLocked = false, tagsLocked = false, writerLocked = false, characterLocked = false,
+    coloristLocked = false, editorLocked = false, inkerLocked = false, lettererLocked = false,
+    pencillerLocked = false, publisherLocked = false, translatorLocked = false, teamLocked = false,
+    locationLocked = false, coverArtistLocked = false, releaseYearLocked = false,
+)

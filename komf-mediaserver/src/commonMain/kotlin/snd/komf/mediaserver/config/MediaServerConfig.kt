@@ -51,6 +51,8 @@ data class MetadataProcessingConfig(
     val seriesCovers: Boolean = false,
     val overrideExistingCovers: Boolean = true,
     var lockCovers: Boolean = true,
+    // Kavita only: lock the fields that are updated and unlock them again before the next update
+    val lockFields: Boolean = false,
     // Kavita only: add the people (writers, artists, ...), characters, teams, locations and objects of the matched books to the series
     val seriesPeopleFromBooks: Boolean = true,
     // write the characters, teams, locations and objects of the provider to the books
