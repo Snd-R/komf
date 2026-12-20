@@ -379,6 +379,7 @@ class AppConfigUpdateMapper {
             seriesCovers = patch.seriesCovers.getOrNull() ?: config.seriesCovers,
             overrideExistingCovers = patch.overrideExistingCovers.getOrNull() ?: config.overrideExistingCovers,
             lockCovers = patch.lockCovers.getOrNull() ?: config.lockCovers,
+            lockFields = patch.lockFields.getOrNull() ?: config.lockFields,
             seriesPeopleFromBooks = patch.seriesPeopleFromBooks.getOrNull() ?: config.seriesPeopleFromBooks,
             updateCredits = patch.updateCredits.getOrNull() ?: config.updateCredits,
             updateModes = patch.updateModes.getOrNull()?.map { it.toUpdateMode() } ?: config.updateModes,

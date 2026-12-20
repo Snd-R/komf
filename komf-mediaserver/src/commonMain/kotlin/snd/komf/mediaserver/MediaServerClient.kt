@@ -20,6 +20,9 @@ interface MediaServerClient {
      * metadata of its books when they are updated through the API, so that they have to be written to the series as well
      */
     val needsSeriesPeopleFromBooks: Boolean get() = false
+
+    /** True if the media server has locks for the metadata fields that can be set with the update requests */
+    val supportsFieldLocks: Boolean get() = false
     suspend fun getSeries(seriesId: MediaServerSeriesId): MediaServerSeries
     suspend fun getSeries(libraryId: MediaServerLibraryId, pageNumber: Int): Page<MediaServerSeries>
     suspend fun getSeriesThumbnail(seriesId: MediaServerSeriesId): Image?
