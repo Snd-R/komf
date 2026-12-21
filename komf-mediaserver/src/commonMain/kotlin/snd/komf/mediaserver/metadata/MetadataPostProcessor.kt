@@ -32,8 +32,8 @@ class MetadataPostProcessor(
 ) {
 
     fun process(metadata: SeriesAndBookMetadata): SeriesAndBookMetadata {
-        val seriesMetadata = postProcessSeries(metadata.seriesMetadata)
         val bookMetadata = postProcessBooks(metadata.bookMetadata)
+        val seriesMetadata = postProcessSeries(metadata.seriesMetadata)
 
         return handleKomgaOneshot(seriesMetadata, bookMetadata)
     }

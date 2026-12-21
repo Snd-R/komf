@@ -106,6 +106,8 @@ class AppConfigMapper {
             seriesCovers = config.seriesCovers,
             overrideExistingCovers = config.overrideExistingCovers,
             lockCovers = config.lockCovers,
+            seriesPeopleFromBooks = config.seriesPeopleFromBooks,
+            updateCredits = config.updateCredits,
             updateModes = config.updateModes.map { it.fromUpdateMode() },
             postProcessing = toDto(config.postProcessing),
         )
