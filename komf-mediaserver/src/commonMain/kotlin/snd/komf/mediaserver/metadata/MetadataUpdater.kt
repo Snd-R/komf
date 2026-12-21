@@ -6,6 +6,8 @@ import snd.komf.mediaserver.MediaServerClient
 import snd.komf.mediaserver.match.repository.BookThumbnailsRepository
 import snd.komf.mediaserver.match.repository.SeriesThumbnailsRepository
 import snd.komf.mediaserver.model.MediaServerBook
+import snd.komf.mediaserver.model.MediaServerBookMetadata
+import snd.komf.mediaserver.model.MediaServerSeriesMetadata
 import snd.komf.mediaserver.model.MediaServerBookId
 import snd.komf.mediaserver.model.MediaServerLibraryId
 import snd.komf.mediaserver.model.MediaServerSeries
@@ -35,9 +37,12 @@ class MetadataUpdater(
     private val uploadBookCovers: Boolean,
     private val uploadSeriesCovers: Boolean,
     private val lockCovers: Boolean,
+    lockFields: Boolean,
     private val seriesPeopleFromBooks: Boolean,
     private val updateCredits: Boolean,
 ) {
+    // komf locks the fields it updates, so the locks of an earlier run must not stop the next update
+    private val lockUpdatedFields = lockFields && mediaServerClient.supportsFieldLocks
     private val requireMetadataRefresh = setOf(UpdateMode.COMIC_INFO)
     private val natSortComparator: Comparator<String> = caseInsensitiveNatSortComparator()
 
@@ -54,6 +59,18 @@ class MetadataUpdater(
         if (updateModes.any { it in requireMetadataRefresh })
             mediaServerClient.refreshMetadata(series.libraryId, series.id)
     }
+
+    private fun MediaServerSeriesMetadata.withoutLocks() = copy(
+        statusLock = false, titleLock = false, titleSortLock = false, alternativeTitlesLock = false,
+        summaryLock = false, readingDirectionLock = false, publisherLock = false, ageRatingLock = false,
+        languageLock = false, genresLock = false, tagsLock = false, totalBookCountLock = false,
+        authorsLock = false, releaseYearLock = false, linksLock = false,
+    )
+
+    private fun MediaServerBookMetadata.withoutLocks() = copy(
+        titleLock = false, summaryLock = false, numberLock = false, numberSortLock = false,
+        releaseDateLock = false, authorsLock = false, tagsLock = false, isbnLock = false, linksLock = false,
+    )
 
     // the characters, teams, locations and objects of the books can be switched off with the updateCredits setting
     private fun SeriesAndBookMetadata.withoutBookCredits() = copy(
@@ -101,7 +118,9 @@ class MetadataUpdater(
             when (it) {
                 UpdateMode.API -> {
                     logger.info { "updating series ${series.name}" }
-                    val metadataUpdate = metadataUpdateMapper.toSeriesMetadataUpdate(metadata, series.metadata)
+                    val currentMetadata = if (lockUpdatedFields) series.metadata.withoutLocks() else series.metadata
+                    val metadataUpdate = metadataUpdateMapper.toSeriesMetadataUpdate(metadata, currentMetadata)
+                        .copy(lockFields = lockUpdatedFields)
                     mediaServerClient.updateSeriesMetadata(series.id, metadataUpdate)
                 }
 
@@ -147,8 +166,11 @@ class MetadataUpdater(
         logger.info { "updating book ${book.name}" }
         updateModes.forEach { mode ->
             when (mode) {
-                UpdateMode.API -> metadataUpdateMapper.toBookMetadataUpdate(metadata, seriesMeta, book)
-                    .let { mediaServerClient.updateBookMetadata(book.id, it) }
+                UpdateMode.API -> {
+                    val currentBook = if (lockUpdatedFields) book.copy(metadata = book.metadata.withoutLocks()) else book
+                    metadataUpdateMapper.toBookMetadataUpdate(metadata, seriesMeta, currentBook)
+                        .let { mediaServerClient.updateBookMetadata(book.id, it.copy(lockFields = lockUpdatedFields)) }
+                }
 
 
                 UpdateMode.COMIC_INFO -> {
