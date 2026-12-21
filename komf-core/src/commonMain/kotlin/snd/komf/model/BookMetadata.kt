@@ -27,6 +27,14 @@ data class BookMetadata(
     val endChapter: Int? = null,
 
     val thumbnail: Image? = null,
+
+    // written to the media server as tags, but not added to the series like the other tags
+    val concepts: Set<String> = emptySet(),
+    // written to the media server as tags, like the concepts
+    val objects: Set<String> = emptySet(),
+    val characters: Set<String> = emptySet(),
+    val teams: Set<String> = emptySet(),
+    val locations: Set<String> = emptySet(),
 )
 
 @Serializable

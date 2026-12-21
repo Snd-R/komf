@@ -37,7 +37,13 @@ class MetadataMapper {
                 summary = getIfNotLockedOrEmpty(bookMetadata?.summary, summaryLock),
                 releaseDate = getIfNotLockedOrEmpty(bookMetadata?.releaseDate, releaseDateLock),
                 authors = getIfNotLockedOrEmpty(authors, authorsLock),
-                tags = getIfNotLockedOrEmpty(bookMetadata?.tags?.toList(), tagsLock),
+                tags = getIfNotLockedOrEmpty(bookMetadata?.let { (it.tags + it.concepts + it.objects).toList() }, tagsLock),
+                characters = bookMetadata?.characters?.toList()?.ifEmpty { null },
+                teams = bookMetadata?.teams?.toList()?.ifEmpty { null },
+                locations = bookMetadata?.locations?.toList()?.ifEmpty { null },
+                publishers = seriesMetadata
+                    ?.let { listOfNotNull(it.publisher?.name) + it.alternativePublishers.map { p -> p.name } }
+                    ?.distinct()?.ifEmpty { null },
                 isbn = getIfNotLockedOrEmpty(bookMetadata?.isbn, isbnLock),
                 links = getIfNotLockedOrEmpty(bookMetadata?.links, linksLock),
 
@@ -121,7 +127,7 @@ class MetadataMapper {
                 ?.joinToString(",") { it.name },
             publisher = seriesMetadata?.publisher?.name,
             genre = seriesMetadata?.genres?.ifEmpty { null }?.joinToString(","),
-            tags = bookMetadata?.tags?.ifEmpty { null }?.joinToString(","),
+            tags = bookMetadata?.let { it.tags + it.concepts + it.objects }?.ifEmpty { null }?.joinToString(","),
             ageRating = seriesMetadata?.ageRating
                 ?.let { metadataRating ->
                     (AgeRating.entries

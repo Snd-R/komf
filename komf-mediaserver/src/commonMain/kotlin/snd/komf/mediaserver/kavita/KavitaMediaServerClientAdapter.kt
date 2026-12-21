@@ -545,10 +545,14 @@ private fun MediaServerBookMetadataUpdate.toKavitaChapterMetadataUpdate(currentC
             ?.map { KavitaAuthor(id = 0, name = it.name) }?.toSet()
             ?.ifEmpty { currentChapter.translators } ?: currentChapter.translators,
         imprints = currentChapter.imprints,
-        publishers = currentChapter.publishers,
-        characters = currentChapter.characters,
-        teams = currentChapter.teams,
-        locations = currentChapter.locations,
+        publishers = publishers?.let { deduplicate(it) }?.map { KavitaAuthor(id = 0, name = it) }?.toSet()
+            ?.ifEmpty { currentChapter.publishers } ?: currentChapter.publishers,
+        characters = characters?.let { deduplicate(it) }?.map { KavitaAuthor(id = 0, name = it) }?.toSet()
+            ?.ifEmpty { currentChapter.characters } ?: currentChapter.characters,
+        teams = teams?.let { deduplicate(it) }?.map { KavitaAuthor(id = 0, name = it) }?.toSet()
+            ?.ifEmpty { currentChapter.teams } ?: currentChapter.teams,
+        locations = locations?.let { deduplicate(it) }?.map { KavitaAuthor(id = 0, name = it) }?.toSet()
+            ?.ifEmpty { currentChapter.locations } ?: currentChapter.locations,
         ageRatingLocked = currentChapter.ageRatingLocked,
         genresLocked = currentChapter.genresLocked,
         tagsLocked = currentChapter.tagsLocked,
