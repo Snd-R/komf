@@ -108,6 +108,12 @@ class ComicVineMetadataMapper(
             numberSort = issue.issueNumber?.toDoubleOrNull(),
             releaseDate = (issue.storeDate ?: issue.coverDate)?.let { LocalDate.parse(it) },
             authors = getAuthors(issue),
+            characters = issue.characterCredits.orEmpty().map { it.name }.toSet(),
+            teams = issue.teamCredits.orEmpty().map { it.name }.toSet(),
+            locations = issue.locationCredits.orEmpty().map { it.name }.toSet(),
+            tags = issueTags(issue),
+            concepts = issue.conceptCredits.orEmpty().map { it.name }.toSet(),
+            objects = issue.objectCredits.orEmpty().map { it.name }.toSet(),
             links = listOf(WebLink("ComicVine", issue.siteDetailUrl)),
             storyArcs = storyArcs.map { arc ->
                 val index = arc.issues.indexOfFirst { it.id == issue.id }
@@ -123,6 +129,11 @@ class ComicVineMetadataMapper(
             metadata = metadata
         )
         return MetadataConfigApplier.apply(providerMetadata, bookMetadataConfig)
+    }
+
+    // media servers have no field for story arcs, so they are added as tags
+    private fun issueTags(issue: ComicVineIssue): Set<String> = buildSet {
+        issue.storyArcCredits.orEmpty().forEach { add(it.name) }
     }
 
     private fun getAuthors(issue: ComicVineIssue): List<Author> {

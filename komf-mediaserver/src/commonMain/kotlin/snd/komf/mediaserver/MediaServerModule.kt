@@ -344,6 +344,7 @@ class MediaServerModule(
             uploadSeriesCovers = config.seriesCovers,
             overrideExistingCovers = config.overrideExistingCovers,
             lockCovers = config.lockCovers,
+            updateCredits = config.updateCredits,
         )
     }
 

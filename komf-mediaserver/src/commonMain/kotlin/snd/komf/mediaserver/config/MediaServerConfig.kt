@@ -51,6 +51,8 @@ data class MetadataProcessingConfig(
     val seriesCovers: Boolean = false,
     val overrideExistingCovers: Boolean = true,
     var lockCovers: Boolean = true,
+    // write the characters, teams, locations and objects of the provider to the books
+    val updateCredits: Boolean = true,
     val updateModes: List<UpdateMode> = listOf(API),
     val overrideComicInfo: Boolean = false,
 

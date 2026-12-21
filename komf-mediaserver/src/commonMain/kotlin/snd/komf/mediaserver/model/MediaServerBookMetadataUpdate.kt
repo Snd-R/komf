@@ -11,6 +11,10 @@ data class MediaServerBookMetadataUpdate(
     val releaseDate: LocalDate? = null,
     val authors: List<MediaServerAuthor>? = null,
     val tags: List<String>? = null,
+    val characters: List<String>? = null,
+    val teams: List<String>? = null,
+    val locations: List<String>? = null,
+    val publishers: List<String>? = null,
     val isbn: String? = null,
     val links: Collection<WebLink>? = null,
 

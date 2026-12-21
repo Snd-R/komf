@@ -55,6 +55,11 @@ class MetadataMerger(
                 startChapter = old.startChapter ?: new.startChapter,
                 endChapter = old.endChapter ?: new.endChapter,
                 thumbnail = old.thumbnail ?: new.thumbnail,
+                concepts = old.concepts.ifEmpty { new.concepts },
+                objects = old.objects.ifEmpty { new.objects },
+                characters = old.characters.ifEmpty { new.characters },
+                teams = old.teams.ifEmpty { new.teams },
+                locations = old.locations.ifEmpty { new.locations },
             )
         }
     }

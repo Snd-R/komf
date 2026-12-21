@@ -49,6 +49,7 @@ data class MetadataProcessingConfigDto(
     val seriesCovers: Boolean,
     val overrideExistingCovers: Boolean,
     val lockCovers: Boolean,
+    val updateCredits: Boolean,
 
     val updateModes: List<KomfUpdateMode>,
     val postProcessing: MetadataPostProcessingConfigDto

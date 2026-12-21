@@ -35,6 +35,7 @@ class MetadataUpdater(
     private val uploadBookCovers: Boolean,
     private val uploadSeriesCovers: Boolean,
     private val lockCovers: Boolean,
+    private val updateCredits: Boolean,
 ) {
     private val requireMetadataRefresh = setOf(UpdateMode.COMIC_INFO)
     private val natSortComparator: Comparator<String> = caseInsensitiveNatSortComparator()
@@ -42,11 +43,20 @@ class MetadataUpdater(
     suspend fun updateMetadata(series: MediaServerSeries, metadata: SeriesAndBookMetadata) {
         val processedMetadata = postProcessor.process(metadata)
         updateSeriesMetadata(series, processedMetadata.seriesMetadata)
-        updateBookMetadata(unprocessedMetadata = metadata, processedMetadata = processedMetadata)
+        // the characters, teams, locations and objects of the books are only written with updateCredits
+        val booksMetadata = if (updateCredits) processedMetadata else processedMetadata.withoutBookCredits()
+        updateBookMetadata(unprocessedMetadata = metadata, processedMetadata = booksMetadata)
 
         if (updateModes.any { it in requireMetadataRefresh })
             mediaServerClient.refreshMetadata(series.libraryId, series.id)
     }
+
+    // the characters, teams, locations and objects of the books can be switched off with the updateCredits setting
+    private fun SeriesAndBookMetadata.withoutBookCredits() = copy(
+        bookMetadata = bookMetadata.mapValues { (_, book) ->
+            book?.copy(characters = emptySet(), teams = emptySet(), locations = emptySet(), objects = emptySet())
+        },
+    )
 
     suspend fun resetLibraryMetadata(libraryId: MediaServerLibraryId, removeComicInfo: Boolean) {
         var pageNumber = 1
