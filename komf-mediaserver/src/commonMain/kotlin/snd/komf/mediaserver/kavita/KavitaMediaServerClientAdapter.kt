@@ -389,10 +389,13 @@ private fun MediaServerSeriesMetadataUpdate.toKavitaSeriesMetadataUpdate(current
         webLinks = links?.joinToString(separator = ",") { it.url } ?: currentMetadata.webLinks,
         id = currentMetadata.id,
         seriesId = currentMetadata.seriesId,
-        characters = currentMetadata.characters,
+        characters = characters?.let { deduplicate(it) }?.map { KavitaAuthor(id = 0, name = it) }?.toSet()
+            ?.ifEmpty { currentMetadata.characters } ?: currentMetadata.characters,
         imprints = currentMetadata.imprints,
-        teams = currentMetadata.teams,
-        locations = currentMetadata.locations,
+        teams = teams?.let { deduplicate(it) }?.map { KavitaAuthor(id = 0, name = it) }?.toSet()
+            ?.ifEmpty { currentMetadata.teams } ?: currentMetadata.teams,
+        locations = locations?.let { deduplicate(it) }?.map { KavitaAuthor(id = 0, name = it) }?.toSet()
+            ?.ifEmpty { currentMetadata.locations } ?: currentMetadata.locations,
         maxCount = currentMetadata.maxCount,
         totalCount = currentMetadata.totalCount,
         languageLocked = currentMetadata.languageLocked,

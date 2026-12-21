@@ -32,6 +32,9 @@ object MetadataConfigApplier {
                     thumbnail = getIfEnabled(metadata.thumbnail, config.thumbnail),
                     links = getIfEnabled(metadata.links, config.links) ?: emptyList(),
                     score = getIfEnabled(metadata.score, config.score),
+                    characters = metadata.characters,
+                    teams = metadata.teams,
+                    locations = metadata.locations,
                 )
             )
         }

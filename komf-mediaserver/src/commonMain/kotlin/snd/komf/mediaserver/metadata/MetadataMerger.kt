@@ -29,6 +29,9 @@ class MetadataMerger(
             links = (originalSeriesMetadata.links + newSeriesMetadata.links).distinctBy { it.label },
             score = originalSeriesMetadata.score ?: newSeriesMetadata.score,
             thumbnail = originalSeriesMetadata.thumbnail ?: newSeriesMetadata.thumbnail,
+            characters = mergeTags(originalSeriesMetadata.characters, newSeriesMetadata.characters),
+            teams = mergeTags(originalSeriesMetadata.teams, newSeriesMetadata.teams),
+            locations = mergeTags(originalSeriesMetadata.locations, newSeriesMetadata.locations),
         )
     }
 

@@ -75,6 +75,7 @@ class ComicVineMetadataMapper(
             publisher = volume.publisher?.name?.let { Publisher(it) },
             releaseDate = ReleaseDate(volume.startYear?.toIntOrNull(), null, null),
             links = listOf(WebLink("ComicVine", volume.siteDetailUrl)),
+            // characters, teams, locations and objects of the series are collected from the issues, see MetadataUpdater
             thumbnail = cover
         )
         val providerMetadata = ProviderSeriesMetadata(

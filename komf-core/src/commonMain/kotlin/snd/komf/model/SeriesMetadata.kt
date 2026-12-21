@@ -31,6 +31,10 @@ data class SeriesMetadata(
     val score: Double? = null,
 
     val thumbnail: Image? = null,
+
+    val characters: Collection<String> = emptyList(),
+    val teams: Collection<String> = emptyList(),
+    val locations: Collection<String> = emptyList(),
 )
 
 @Serializable
