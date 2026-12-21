@@ -6,6 +6,8 @@ import snd.komf.mediaserver.MediaServerClient
 import snd.komf.mediaserver.match.repository.BookThumbnailsRepository
 import snd.komf.mediaserver.match.repository.SeriesThumbnailsRepository
 import snd.komf.mediaserver.model.MediaServerBook
+import snd.komf.mediaserver.model.MediaServerBookMetadata
+import snd.komf.mediaserver.model.MediaServerSeriesMetadata
 import snd.komf.mediaserver.model.MediaServerBookId
 import snd.komf.mediaserver.model.MediaServerLibraryId
 import snd.komf.mediaserver.model.MediaServerSeries
@@ -35,17 +37,66 @@ class MetadataUpdater(
     private val uploadBookCovers: Boolean,
     private val uploadSeriesCovers: Boolean,
     private val lockCovers: Boolean,
+    lockFields: Boolean,
+    private val seriesPeopleFromBooks: Boolean,
+    private val updateCredits: Boolean,
 ) {
+    // komf locks the fields it updates, so the locks of an earlier run must not stop the next update
+    private val lockUpdatedFields = lockFields && mediaServerClient.supportsFieldLocks
     private val requireMetadataRefresh = setOf(UpdateMode.COMIC_INFO)
     private val natSortComparator: Comparator<String> = caseInsensitiveNatSortComparator()
 
     suspend fun updateMetadata(series: MediaServerSeries, metadata: SeriesAndBookMetadata) {
         val processedMetadata = postProcessor.process(metadata)
-        updateSeriesMetadata(series, processedMetadata.seriesMetadata)
-        updateBookMetadata(unprocessedMetadata = metadata, processedMetadata = processedMetadata)
+        val seriesMetadata = processedMetadata.seriesMetadata.let {
+            if (seriesPeopleFromBooks && mediaServerClient.needsSeriesPeopleFromBooks) it.withBookMetadata(processedMetadata.bookMetadata) else it
+        }
+        updateSeriesMetadata(series, seriesMetadata)
+        // the series gets the credits of the books through seriesPeopleFromBooks, the books only with updateCredits
+        val booksMetadata = if (updateCredits) processedMetadata else processedMetadata.withoutBookCredits()
+        updateBookMetadata(unprocessedMetadata = metadata, processedMetadata = booksMetadata)
 
         if (updateModes.any { it in requireMetadataRefresh })
             mediaServerClient.refreshMetadata(series.libraryId, series.id)
+    }
+
+    private fun MediaServerSeriesMetadata.withoutLocks() = copy(
+        statusLock = false, titleLock = false, titleSortLock = false, alternativeTitlesLock = false,
+        summaryLock = false, readingDirectionLock = false, publisherLock = false, ageRatingLock = false,
+        languageLock = false, genresLock = false, tagsLock = false, totalBookCountLock = false,
+        authorsLock = false, releaseYearLock = false, linksLock = false,
+    )
+
+    private fun MediaServerBookMetadata.withoutLocks() = copy(
+        titleLock = false, summaryLock = false, numberLock = false, numberSortLock = false,
+        releaseDateLock = false, authorsLock = false, tagsLock = false, isbnLock = false, linksLock = false,
+    )
+
+    // the characters, teams, locations and objects of the books can be switched off with the updateCredits setting
+    private fun SeriesAndBookMetadata.withoutBookCredits() = copy(
+        bookMetadata = bookMetadata.mapValues { (_, book) ->
+            book?.copy(characters = emptySet(), teams = emptySet(), locations = emptySet(), objects = emptySet())
+        },
+    )
+
+    // The metadata of the books is added to the series only for the series update: the people, characters,
+    // teams and locations that the provider doesn't have for the series (most frequent first) and the tags of the
+    // books. The books keep the series metadata without it, so that a book without authors doesn't get the
+    // authors of all other books
+    private fun SeriesMetadata.withBookMetadata(books: Map<MediaServerBook, BookMetadata?>): SeriesMetadata {
+        val bookMetadata = books.values.filterNotNull()
+
+        fun <T> List<T>.mostFrequentFirst(name: (T) -> String): List<T> = groupingBy { it }.eachCount()
+            .entries.sortedWith(compareByDescending<Map.Entry<T, Int>> { it.value }.thenBy { name(it.key) })
+            .map { it.key }
+
+        return copy(
+            authors = authors.ifEmpty { bookMetadata.flatMap { it.authors }.mostFrequentFirst { it.name } },
+            characters = characters.ifEmpty { bookMetadata.flatMap { it.characters }.mostFrequentFirst { it } },
+            teams = teams.ifEmpty { bookMetadata.flatMap { it.teams }.mostFrequentFirst { it } },
+            locations = locations.ifEmpty { bookMetadata.flatMap { it.locations }.mostFrequentFirst { it } },
+            tags = (tags + bookMetadata.flatMap { it.tags + it.objects }.mostFrequentFirst { it }).distinct(),
+        )
     }
 
     suspend fun resetLibraryMetadata(libraryId: MediaServerLibraryId, removeComicInfo: Boolean) {
@@ -67,7 +118,9 @@ class MetadataUpdater(
             when (it) {
                 UpdateMode.API -> {
                     logger.info { "updating series ${series.name}" }
-                    val metadataUpdate = metadataUpdateMapper.toSeriesMetadataUpdate(metadata, series.metadata)
+                    val currentMetadata = if (lockUpdatedFields) series.metadata.withoutLocks() else series.metadata
+                    val metadataUpdate = metadataUpdateMapper.toSeriesMetadataUpdate(metadata, currentMetadata)
+                        .copy(lockFields = lockUpdatedFields)
                     mediaServerClient.updateSeriesMetadata(series.id, metadataUpdate)
                 }
 
@@ -113,8 +166,11 @@ class MetadataUpdater(
         logger.info { "updating book ${book.name}" }
         updateModes.forEach { mode ->
             when (mode) {
-                UpdateMode.API -> metadataUpdateMapper.toBookMetadataUpdate(metadata, seriesMeta, book)
-                    .let { mediaServerClient.updateBookMetadata(book.id, it) }
+                UpdateMode.API -> {
+                    val currentBook = if (lockUpdatedFields) book.copy(metadata = book.metadata.withoutLocks()) else book
+                    metadataUpdateMapper.toBookMetadataUpdate(metadata, seriesMeta, currentBook)
+                        .let { mediaServerClient.updateBookMetadata(book.id, it.copy(lockFields = lockUpdatedFields)) }
+                }
 
 
                 UpdateMode.COMIC_INFO -> {

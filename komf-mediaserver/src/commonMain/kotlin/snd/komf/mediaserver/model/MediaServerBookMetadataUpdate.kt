@@ -11,6 +11,10 @@ data class MediaServerBookMetadataUpdate(
     val releaseDate: LocalDate? = null,
     val authors: List<MediaServerAuthor>? = null,
     val tags: List<String>? = null,
+    val characters: List<String>? = null,
+    val teams: List<String>? = null,
+    val locations: List<String>? = null,
+    val publishers: List<String>? = null,
     val isbn: String? = null,
     val links: Collection<WebLink>? = null,
 
@@ -23,4 +27,7 @@ data class MediaServerBookMetadataUpdate(
     val tagsLock: Boolean? = null,
     val isbnLock: Boolean? = null,
     val linksLock: Boolean? = null,
+
+    // lock the fields that are updated (when the media server supports it)
+    val lockFields: Boolean = false,
 )

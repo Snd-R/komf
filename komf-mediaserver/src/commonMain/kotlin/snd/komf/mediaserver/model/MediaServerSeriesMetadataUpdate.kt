@@ -18,6 +18,9 @@ data class MediaServerSeriesMetadataUpdate(
     val language: String? = null,
     val genres: List<String>? = null,
     val tags: List<String>? = null,
+    val characters: List<String>? = null,
+    val teams: List<String>? = null,
+    val locations: List<String>? = null,
     val totalBookCount: Int? = null,
     val authors: Collection<MediaServerAuthor>? = null,
     val releaseYear: Int? = null,
@@ -37,5 +40,8 @@ data class MediaServerSeriesMetadataUpdate(
     val totalBookCountLock: Boolean? = null,
     val authorsLock: Boolean? = null,
     val releaseYearLock: Boolean? = null,
-    val linksLock: Boolean? = null
+    val linksLock: Boolean? = null,
+
+    // lock the fields that are updated (when the media server supports it)
+    val lockFields: Boolean = false,
 )
