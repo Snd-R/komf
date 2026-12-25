@@ -87,7 +87,8 @@ class ComicVineMetadataMapper(
                         ?.let { number -> BookRange(number, number) },
                     name = it.name,
                     type = null,
-                    edition = null
+                    edition = null,
+                    numberLabel = it.issueNumber
                 )
             }
         )
@@ -102,7 +103,7 @@ class ComicVineMetadataMapper(
         val issueNumber = issue.issueNumber?.toDoubleOrNull()?.let { BookRange(it, it) }
 
         val metadata = BookMetadata(
-            title = issue.name ?: issueNameTemplate?.replace("{number}", issueNumber.toString()),
+            title = issue.name ?: issueNameTemplate?.replace("{number}", issueNumber?.toString() ?: issue.issueNumber ?: ""),
             summary = issue.description?.let { parseDescription(it) },
             number = issueNumber,
             numberSort = issue.issueNumber?.toDoubleOrNull(),
