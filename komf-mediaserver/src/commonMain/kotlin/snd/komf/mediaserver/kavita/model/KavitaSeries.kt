@@ -8,6 +8,7 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.nullable
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonElement
 import snd.komf.mediaserver.model.MediaServerSeriesId
 
 @JvmInline
@@ -34,6 +35,20 @@ class KavitaSeries(
     val coverImageLocked: Boolean,
     val localizedNameLocked: Boolean,
     val sortNameLocked: Boolean,
+
+    // Kavita's UpdateSeries overwrites all of these from every request (see
+    // KavitaSeriesUpdateRequest.withCurrentExternalIds). They are only read to be sent back unchanged, so the ids
+    // are kept as raw JSON. Defaulted so that a Kavita version that omits them still deserializes
+    val nameLocked: Boolean = false,
+    val aniListId: JsonElement? = null,
+    val malId: JsonElement? = null,
+    val hardcoverId: JsonElement? = null,
+    val metronId: JsonElement? = null,
+    val comicVineId: JsonElement? = null,
+    val mangaBakaId: JsonElement? = null,
+    val mangaBakaEditionId: JsonElement? = null,
+    val cbrId: JsonElement? = null,
+    val metadataProviderOverride: JsonElement? = null,
 )
 
 

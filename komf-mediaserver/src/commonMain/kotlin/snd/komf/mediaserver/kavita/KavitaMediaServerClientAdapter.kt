@@ -513,7 +513,7 @@ private fun KavitaSeries.toKavitaTitleUpdate(newSortName: String?, newLocalizedN
         localizedNameLocked = if (lockFields) newLocalizedName != null || localizedNameLocked else localizedNameLocked,
 
         coverImageLocked = coverImageLocked
-    )
+    ).withCurrentExternalIds(this)
 
 private fun KavitaSeries.toKavitaTitleUnlockRequest() =
     KavitaSeriesUpdateRequest(
@@ -524,7 +524,7 @@ private fun KavitaSeries.toKavitaTitleUnlockRequest() =
         localizedNameLocked = false,
 
         coverImageLocked = coverImageLocked
-    )
+    ).withCurrentExternalIds(this)
 
 private fun KavitaSeries.toKavitaCoverResetRequest() = KavitaSeriesUpdateRequest(
     id = id,
@@ -534,7 +534,7 @@ private fun KavitaSeries.toKavitaCoverResetRequest() = KavitaSeriesUpdateRequest
     localizedNameLocked = false,
 
     coverImageLocked = false
-)
+).withCurrentExternalIds(this)
 
 private fun MediaServerBookMetadataUpdate.toKavitaChapterMetadataUpdate(currentChapter: KavitaChapter): KavitaChapterMetadataUpdateRequest {
     val authors = authors?.groupBy { it.role.lowercase() }
@@ -616,7 +616,14 @@ private fun MediaServerBookMetadataUpdate.toKavitaChapterMetadataUpdate(currentC
         titleNameLocked = lockFields && title != null,
         isbnLocked = lockFields && isbn != null,
         releaseDateLocked = lockFields && releaseDate != null,
-        sortOrderLocked = lockFields && numberSort != null
+        sortOrderLocked = lockFields && numberSort != null,
+        aniListId = currentChapter.aniListId,
+        malId = currentChapter.malId,
+        hardcoverId = currentChapter.hardcoverId,
+        metronId = currentChapter.metronId,
+        comicVineId = currentChapter.comicVineId,
+        mangaBakaId = currentChapter.mangaBakaId,
+        cbrId = currentChapter.cbrId,
     )
 }
 

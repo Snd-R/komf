@@ -2,6 +2,7 @@ package snd.komf.mediaserver.kavita.model
 
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import snd.komf.mediaserver.model.MediaServerBookId
 
 @JvmInline
@@ -71,6 +72,15 @@ data class KavitaChapter(
     val coverArtistLocked: Boolean,
     val languageLocked: Boolean,
     val summaryLocked: Boolean,
+
+    // external ids of the chapter, only read to be sent back unchanged with the chapter update
+    val aniListId: JsonElement? = null,
+    val malId: JsonElement? = null,
+    val hardcoverId: JsonElement? = null,
+    val metronId: JsonElement? = null,
+    val comicVineId: JsonElement? = null,
+    val mangaBakaId: JsonElement? = null,
+    val cbrId: JsonElement? = null,
 //    val titleNameLocked: Boolean,
 //    val isbnLocked: Boolean,
 //    val releaseDateLocked: Boolean,

@@ -2,6 +2,7 @@ package snd.komf.mediaserver.kavita.model.request
 
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import snd.komf.mediaserver.kavita.model.KavitaAgeRating
 import snd.komf.mediaserver.kavita.model.KavitaAuthor
 import snd.komf.mediaserver.kavita.model.KavitaChapterId
@@ -59,4 +60,14 @@ data class KavitaChapterMetadataUpdateRequest(
     val isbnLocked: Boolean,
     val releaseDateLocked: Boolean,
     val sortOrderLocked: Boolean,
+
+    // the external ids of the chapter are sent back unchanged (the series update overwrites its ids from the
+    // request, the chapter update is treated the same way to be safe)
+    val aniListId: JsonElement? = null,
+    val malId: JsonElement? = null,
+    val hardcoverId: JsonElement? = null,
+    val metronId: JsonElement? = null,
+    val comicVineId: JsonElement? = null,
+    val mangaBakaId: JsonElement? = null,
+    val cbrId: JsonElement? = null,
 )
