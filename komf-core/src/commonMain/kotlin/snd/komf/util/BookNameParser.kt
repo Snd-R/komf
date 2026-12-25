@@ -15,13 +15,13 @@ object BookNameParser {
         ".*第(?<start>\\d+(\\.\\d+)?)-?(?<end>\\d+(\\.\\d+)?)?.*話".toRegex(),
     )
     private val bookNumberRegexes = listOf(
-        "(?i)(?:\\s|#|no\\.)(?<start>(?:(?<=#)-)?[0-9]+[AB]?([.x#][0-9]+)?)(?<end>-[0-9]+([.x#][0-9]+)?)?(?:\\s\\(.*\\)\\s*)*$".toRegex(),
+        "(?i)(?:\\s|#|no\\.)(?<start>(?:(?<=#)-)?[0-9]+[AB]?([.x#][0-9]+)?)(?<end>-[0-9]+([.x#][0-9]+)?)?(?:\\s+\\(.*\\)\\s*)*$".toRegex(),
         "Issue (?<start>[0-9]+[AB]?([.x#][0-9]+)?)(?<end>-[0-9]+([.x#][0-9]+)?)?".toRegex(),
         "Volume (?<start>[0-9]+[AB]?([.x#][0-9]+)?)(?<end>-[0-9]+([.x#][0-9]+)?)?".toRegex(),
     )
     // non-numeric issue labels such as #X, #½, #14.AU, #15AU, #PR-10, #∞ (only accepted after a '#')
     private val issueLabelRegex =
-        "(?i)#(?<label>[0-9]+\\.?\\p{L}{1,6}|\\p{L}{1,4}[-.]?[0-9]+(?:\\.[0-9]+)?|[\\p{L}∞]{1,6}|[0-9]*½)(?:\\s\\(.*\\)\\s*)*$".toRegex()
+        "(?i)#(?<label>[0-9]+\\.?\\p{L}{1,6}|\\p{L}{1,4}[-.]?[0-9]+(?:\\.[0-9]+)?|[\\p{L}∞]{1,6}|[0-9]*½)(?:\\s+\\(.*\\)\\s*)*$".toRegex()
     private val extraDataRegex = "\\[(?<extra>.*?)]".toRegex()
 
     fun getVolumes(name: String): BookRange? {
